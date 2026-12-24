@@ -1,3 +1,5 @@
+mod resources;
+use resources::*;
 use std::{fs, path::PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -217,6 +219,22 @@ pub struct ReposCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum ReposSubcommand {
+    /// 查看仓库详情
+    Get(RepoTargetArgs),
+    /// 更新仓库设置或替换主题
+    Update(RepoUpdateArgs),
+    /// 查看指定分支
+    BranchGet(BranchGetArgs),
+    /// 列出分支保护规则
+    BranchProtections(RepoTargetArgs),
+    /// 查看分支保护规则
+    BranchProtectionGet(RuleArgs),
+    /// 创建分支保护规则
+    BranchProtectionCreate(RuleCreateArgs),
+    /// 修改分支保护规则
+    BranchProtectionUpdate(RuleUpdateArgs),
+    /// 删除分支保护规则
+    BranchProtectionDelete(Confirm<RuleArgs>),
     /// 列出当前用户仓库，或按组织列出仓库
     List(RepoListArgs),
     /// 列出指定仓库的分支
@@ -231,7 +249,7 @@ pub enum ReposSubcommand {
     Tree(RepoTreeArgs),
     /// 读取指定目录内容
     Dir(RepoDirArgs),
-    /// 读取指定文件内容
+    /// 读取文件内容或列出目录；默认读取仓库根目录
     File(RepoFileArgs),
     /// 创建仓库文件
     FileCreate(RepoFileWriteArgs),
@@ -251,6 +269,13 @@ pub struct ReleasesCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum ReleasesSubcommand {
+    /// 按标签读取 release
+    GetByTag(TagTargetArgs),
+    /// 更新 release，空字符串保持原值
+    Update(ReleaseUpdateArgs),
+    /// 管理发布附件
+    #[command(subcommand)]
+    Assets(Assets),
     /// 列出指定仓库的 release 列表
     List(RepoTargetWithPageArgs),
     /// 读取指定仓库的最新 release
@@ -337,6 +362,8 @@ pub enum IssuesSubcommand {
     CommentAdd(IssueCommentAddArgs),
     /// 编辑 issue 评论
     CommentEdit(IssueCommentEditArgs),
+    /// 删除 issue 评论
+    CommentDelete(Confirm<IssueCommentGetArgs>),
     /// 读取 issue 当前 labels
     Labels(IssueTargetArgs),
     /// 为 issue 添加 labels
@@ -347,7 +374,7 @@ pub enum IssuesSubcommand {
     LabelsReplace(IssueLabelsArgs),
     /// 清空 issue 当前 labels
     LabelsClear(IssueDangerousTargetArgs),
-    /// 读取或下载 issue 与评论附件
+    /// 读取、下载、上传或删除 issue 与评论附件
     Attachments(IssueAttachmentsCommand),
     /// 读取或写入 issue time tracking
     Time(IssueTimeCommand),
@@ -361,6 +388,10 @@ pub struct IssueAttachmentsCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum IssueAttachmentsSubcommand {
+    /// 上传 issue 或评论附件
+    Upload(UploadArgs<IssueAttachmentScopeArgs>),
+    /// 删除 issue 或评论附件
+    Delete(Confirm<IssueAttachmentGetArgs>),
     /// 列出 issue 或评论附件
     List(IssueAttachmentScopeArgs),
     /// 读取单个 issue 或评论附件的元数据
@@ -505,6 +536,8 @@ pub struct ActionsCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum ActionsSubcommand {
+    /// 删除工作流运行记录
+    RunDelete(Confirm<ActionsRunTargetArgs>),
     /// 列出指定仓库的 workflow
     Workflows(RepoTargetArgs),
     /// 列出指定仓库的 workflow runs
@@ -647,12 +680,15 @@ pub struct RepoDirArgs {
 pub struct RepoFileArgs {
     #[command(flatten)]
     pub target: RepoTargetArgs,
-    /// 要读取的分支、tag 或 commit，默认 main
-    #[arg(long = "ref", default_value = "main")]
-    pub git_ref: String,
-    /// 文件路径
+    /// 要读取的分支、tag 或 commit；不传时使用仓库默认分支
+    #[arg(long = "ref")]
+    pub git_ref: Option<String>,
+    /// commit SHA；同时指定 --ref 时优先使用 SHA
     #[arg(long)]
-    pub path: String,
+    pub sha: Option<String>,
+    /// 文件或目录路径；不传时读取仓库根目录 /
+    #[arg(long)]
+    pub path: Option<String>,
     /// 是否在结果中附带逐行内容
     #[arg(long = "with-lines")]
     pub with_lines: bool,
@@ -1082,6 +1118,9 @@ pub struct CommitCompareArgs {
 
 #[derive(Debug, Clone, Args)]
 pub struct CommitStatusArgs {
+    /// 等待状态完成的秒数（0 到 45）
+    #[arg(long, value_parser = clap::value_parser!(u32).range(0..=45))]
+    pub wait_seconds: Option<u32>,
     #[command(flatten)]
     pub target: RepoTargetArgs,
     /// Commit SHA、分支或 tag
@@ -1159,6 +1198,9 @@ pub struct IssueCreateArgs {
     /// Label ID，可重复传入
     #[arg(long = "label-id")]
     pub label_ids: Vec<u64>,
+    /// 标签名称，可重复传入，也可与 --label-id 混用
+    #[arg(long = "label")]
+    pub label_names: Vec<String>,
     /// Milestone 编号
     #[arg(long)]
     pub milestone: Option<u64>,
@@ -1189,6 +1231,9 @@ pub struct IssueUpdateArgs {
     /// Label ID，可重复传入
     #[arg(long = "label-id")]
     pub label_ids: Vec<u64>,
+    /// 标签名称，可重复传入，也可与 --label-id 混用
+    #[arg(long = "label")]
+    pub label_names: Vec<String>,
     /// Milestone 编号
     #[arg(long)]
     pub milestone: Option<u64>,
@@ -1313,8 +1358,11 @@ pub struct IssueLabelsArgs {
     #[command(flatten)]
     pub target: IssueTargetArgs,
     /// Label ID，可重复传入
-    #[arg(long = "label-id")]
+    #[arg(long = "label-id", required_unless_present = "label_names")]
     pub label_ids: Vec<u64>,
+    /// 标签名称，可重复传入，也可与 --label-id 混用
+    #[arg(long = "label")]
+    pub label_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -1322,8 +1370,15 @@ pub struct IssueLabelRemoveArgs {
     #[command(flatten)]
     pub target: IssueTargetArgs,
     /// Label ID
-    #[arg(long = "label-id")]
-    pub label_id: u64,
+    #[arg(
+        long = "label-id",
+        required_unless_present = "label",
+        conflicts_with = "label"
+    )]
+    pub label_id: Option<u64>,
+    /// 标签名称，与 --label-id 二选一
+    #[arg(long)]
+    pub label: Option<String>,
     /// 确认执行危险操作
     #[arg(long)]
     pub yes: bool,
@@ -1428,6 +1483,9 @@ pub struct PullTargetArgs {
 
 #[derive(Debug, Clone, Args)]
 pub struct PullDiffArgs {
+    /// 只显示指定文件的差异
+    #[arg(long)]
+    pub path: Option<String>,
     #[command(flatten)]
     pub target: PullTargetArgs,
     /// 是否包含二进制文件变更
@@ -1563,6 +1621,9 @@ pub struct PullCreateArgs {
     /// Label ID，可重复传入
     #[arg(long = "label-id")]
     pub label_ids: Vec<u64>,
+    /// 标签名称，可重复传入，也可与 --label-id 混用
+    #[arg(long = "label")]
+    pub label_names: Vec<String>,
     /// 指派用户，可重复传入
     #[arg(long = "assignee")]
     pub assignees: Vec<String>,
@@ -1605,6 +1666,9 @@ pub struct PullUpdateArgs {
     /// Label ID，可重复传入
     #[arg(long = "label-id")]
     pub label_ids: Vec<u64>,
+    /// 标签名称，可重复传入，也可与 --label-id 混用
+    #[arg(long = "label")]
+    pub label_names: Vec<String>,
     /// Milestone 编号
     #[arg(long)]
     pub milestone: Option<u64>,
@@ -1765,6 +1829,15 @@ pub struct ActionsJobTargetArgs {
 
 #[derive(Debug, Clone, Args)]
 pub struct ActionsLogPreviewArgs {
+    /// 按正则表达式匹配日志
+    #[arg(long)]
+    pub pattern: Option<String>,
+    /// 每处匹配前后保留的行数，默认 2
+    #[arg(long, requires = "pattern")]
+    pub context_lines: Option<u64>,
+    /// 从字节偏移所在行开始，可传上次结果的 bytes
+    #[arg(long)]
+    pub offset: Option<u64>,
     /// Gitea 仓库所属 owner 或组织
     #[arg(long)]
     pub owner: String,
@@ -1774,10 +1847,10 @@ pub struct ActionsLogPreviewArgs {
     /// Job ID
     #[arg(long = "job-id")]
     pub job_id: u64,
-    /// 只返回日志尾部的行数
+    /// 保留筛选结果末尾的行数，默认 200
     #[arg(long = "tail-lines")]
     pub tail_lines: Option<u64>,
-    /// 返回日志的最大字节数
+    /// 返回日志的最大字节数，默认 65536
     #[arg(long = "max-bytes")]
     pub max_bytes: Option<u64>,
 }
@@ -1877,11 +1950,41 @@ pub fn plan_command(cli: &Cli) -> Result<PlannedCommand> {
 
 fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
     match &command.command {
+        ReposSubcommand::Get(a) => Ok(PlannedCommand::tool_call(
+            "repo_read",
+            repo_params("get", a).into(),
+        )),
+        ReposSubcommand::Update(a) => a.plan(),
+        ReposSubcommand::BranchGet(a) => Ok(PlannedCommand::tool_call(
+            "branch_read",
+            json!({"method":"get","owner":a.target.owner,"repo":a.target.repo,"branch":a.branch}),
+        )),
+        ReposSubcommand::BranchProtections(a) => Ok(PlannedCommand::tool_call(
+            "repo_read",
+            repo_params("list_branch_protections", a).into(),
+        )),
+        ReposSubcommand::BranchProtectionGet(a) => {
+            a.plan("repo_read", "get_branch_protection", None)
+        }
+        ReposSubcommand::BranchProtectionCreate(a) => a.rule.plan(
+            "repo_write",
+            "create_branch_protection",
+            a.options.as_deref(),
+        ),
+        ReposSubcommand::BranchProtectionUpdate(a) => {
+            a.rule
+                .plan("repo_write", "update_branch_protection", Some(&a.options))
+        }
+        ReposSubcommand::BranchProtectionDelete(a) => {
+            require_yes(a.yes, "删除分支保护规则")?;
+            a.args.plan("repo_write", "delete_branch_protection", None)
+        }
         ReposSubcommand::List(args) => {
             if let Some(owner) = &args.owner {
                 Ok(PlannedCommand::tool_call(
-                    "list_org_repos",
+                    "repo_read",
                     json!({
+                        "method": "list_org_repos",
                         "org": owner,
                         "page": args.page.page,
                         "per_page": args.page.page_size
@@ -1889,8 +1992,9 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
                 ))
             } else {
                 Ok(PlannedCommand::tool_call(
-                    "list_my_repos",
+                    "repo_read",
                     json!({
+                        "method": "list_my_repos",
                         "page": args.page.page,
                         "per_page": args.page.page_size
                     }),
@@ -1898,8 +2002,9 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
             }
         }
         ReposSubcommand::Branches(args) => Ok(PlannedCommand::tool_call(
-            "list_branches",
+            "branch_read",
             json!({
+                "method": "list",
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "page": args.page.page,
@@ -1907,8 +2012,9 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
             }),
         )),
         ReposSubcommand::BranchCreate(args) => Ok(PlannedCommand::tool_call(
-            "create_branch",
+            "branch_write",
             json!({
+                "method": "create",
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "branch": args.branch,
@@ -1916,8 +2022,9 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
             }),
         )),
         ReposSubcommand::BranchRename(args) => Ok(PlannedCommand::tool_call(
-            "rename_branch",
+            "branch_write",
             json!({
+                "method": "rename",
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "branch": args.branch,
@@ -1927,8 +2034,9 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
         ReposSubcommand::BranchDelete(args) => {
             require_yes(args.yes, "删除仓库分支")?;
             Ok(PlannedCommand::tool_call(
-                "delete_branch",
+                "branch_write",
                 json!({
+                    "method": "delete",
                     "owner": args.target.owner,
                     "repo": args.target.repo,
                     "branch": args.branch
@@ -1959,8 +2067,19 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
             if matches!((args.start_line, args.end_line), (Some(start), Some(end)) if start > end) {
                 bail!("--start-line 不能大于 --end-line");
             }
-            let mut params = json!({"owner": args.target.owner, "repo": args.target.repo,
-                "ref": args.git_ref, "path": args.path, "withLines": args.with_lines});
+            let mut params = json!({"owner": args.target.owner, "repo": args.target.repo});
+            if args.with_lines {
+                params["with_lines"] = json!(true);
+            }
+            for (key, value) in [
+                ("ref", &args.git_ref),
+                ("sha", &args.sha),
+                ("path", &args.path),
+            ] {
+                if let Some(value) = value {
+                    params[key] = json!(value);
+                }
+            }
             if let Some(v) = args.start_line {
                 params["start_line"] = json!(v);
             }
@@ -2043,6 +2162,12 @@ fn plan_repos(command: &ReposCommand) -> Result<PlannedCommand> {
 
 fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
     match &command.command {
+        IssuesSubcommand::CommentDelete(a) => {
+            require_yes(a.yes, "删除 issue 评论")?;
+            let mut p = repo_params("delete_comment", &a.args.target);
+            p.insert("comment_id".into(), json!(a.args.comment_id));
+            Ok(PlannedCommand::tool_call("issue_write", p.into()))
+        }
         IssuesSubcommand::AssigneeCandidates(args) => Ok(PlannedCommand::tool_call(
             "issue_read",
             json!({"method": "get_assignee_candidates", "owner": args.owner, "repo": args.repo}),
@@ -2145,7 +2270,7 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
             insert_optional_string(&mut params, "deadline", args.deadline.as_deref());
             insert_optional_u64(&mut params, "milestone", args.milestone);
             insert_optional_string_list(&mut params, "assignees", &args.assignees);
-            insert_optional_u64_list(&mut params, "labels", &args.label_ids);
+            insert_labels(&mut params, &args.label_ids, &args.label_names);
             Ok(PlannedCommand::tool_call(
                 "issue_write",
                 Value::Object(params),
@@ -2164,7 +2289,7 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
             insert_optional_string(&mut params, "deadline", args.deadline.as_deref());
             insert_optional_u64(&mut params, "milestone", args.milestone);
             insert_optional_string_list(&mut params, "assignees", &args.assignees);
-            insert_optional_u64_list(&mut params, "labels", &args.label_ids);
+            insert_labels(&mut params, &args.label_ids, &args.label_names);
             if args.remove_deadline {
                 params.insert("remove_deadline".to_string(), json!(true));
             }
@@ -2186,7 +2311,7 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
         IssuesSubcommand::CommentEdit(args) => Ok(PlannedCommand::tool_call(
             "issue_write",
             json!({
-                "method": "edit_comment",
+                "method": "update_comment",
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "issue_number": args.target.index,
@@ -2210,7 +2335,7 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "issue_number": args.target.index,
-                "labels": args.label_ids
+                "labels": labels(&args.label_ids, &args.label_names)
             }),
         )),
         IssuesSubcommand::LabelRemove(args) => {
@@ -2222,7 +2347,7 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
                     "owner": args.target.owner,
                     "repo": args.target.repo,
                     "issue_number": args.target.index,
-                    "label_id": args.label_id
+                    "label_id": args.label_id.map(Value::from).unwrap_or_else(|| json!(args.label))
                 }),
             ))
         }
@@ -2233,7 +2358,7 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "issue_number": args.target.index,
-                "labels": args.label_ids
+                "labels": labels(&args.label_ids, &args.label_names)
             }),
         )),
         IssuesSubcommand::LabelsClear(args) => {
@@ -2255,25 +2380,38 @@ fn plan_issues(command: &IssuesCommand) -> Result<PlannedCommand> {
 
 fn plan_issue_attachments(command: &IssueAttachmentsCommand) -> Result<PlannedCommand> {
     match &command.command {
+        IssueAttachmentsSubcommand::Upload(a) => {
+            let mut p = repo_params("add_attachment", &a.target.target);
+            insert_attachment_scope(&mut p, &a.target)?;
+            a.insert_file(&mut p)?;
+            Ok(PlannedCommand::tool_call("issue_write", p.into()))
+        }
+        IssueAttachmentsSubcommand::Delete(a) => {
+            require_yes(a.yes, "删除附件")?;
+            let mut p = repo_params("delete_attachment", &a.args.scope.target);
+            insert_attachment_scope(&mut p, &a.args.scope)?;
+            p.insert("attachment_id".into(), json!(a.args.attachment_id));
+            Ok(PlannedCommand::tool_call("issue_write", p.into()))
+        }
         IssueAttachmentsSubcommand::List(args) => {
-            let mut params = attachment_base_params("list", &args.target);
+            let mut params = repo_params("get_attachments", &args.target);
             insert_attachment_scope(&mut params, args)?;
             Ok(PlannedCommand::tool_call(
-                "attachment_read",
+                "issue_read",
                 Value::Object(params),
             ))
         }
         IssueAttachmentsSubcommand::Get(args) => {
-            let mut params = attachment_base_params("get", &args.scope.target);
+            let mut params = repo_params("get_attachment", &args.scope.target);
             insert_attachment_scope(&mut params, &args.scope)?;
             params.insert("attachment_id".to_string(), json!(args.attachment_id));
             Ok(PlannedCommand::tool_call(
-                "attachment_read",
+                "issue_read",
                 Value::Object(params),
             ))
         }
         IssueAttachmentsSubcommand::Download(args) => {
-            let mut params = attachment_base_params("download", &args.scope.target);
+            let mut params = repo_params("download_attachment", &args.scope.target);
 
             match (&args.attachment_uuid, args.attachment_id) {
                 (Some(uuid), None) => {
@@ -2292,14 +2430,14 @@ fn plan_issue_attachments(command: &IssueAttachmentsCommand) -> Result<PlannedCo
 
             insert_optional_string(&mut params, "output_path", args.output_path.as_deref());
             Ok(PlannedCommand::tool_call(
-                "attachment_read",
+                "issue_read",
                 Value::Object(params),
             ))
         }
     }
 }
 
-fn attachment_base_params(method: &str, target: &RepoTargetArgs) -> Map<String, Value> {
+fn repo_params(method: &str, target: &RepoTargetArgs) -> Map<String, Value> {
     let mut params = Map::new();
     params.insert("method".to_string(), json!(method));
     params.insert("owner".to_string(), json!(target.owner));
@@ -2454,7 +2592,7 @@ fn plan_labels(command: &LabelsCommand) -> Result<PlannedCommand> {
         }
         LabelsSubcommand::RepoEdit(args) => {
             let mut params = Map::new();
-            params.insert("method".to_string(), json!("edit_repo_label"));
+            params.insert("method".to_string(), json!("update_repo_label"));
             params.insert("owner".to_string(), json!(args.target.owner));
             params.insert("repo".to_string(), json!(args.target.repo));
             params.insert("id".to_string(), json!(args.id));
@@ -2506,7 +2644,7 @@ fn plan_labels(command: &LabelsCommand) -> Result<PlannedCommand> {
         }
         LabelsSubcommand::OrgEdit(args) => {
             let mut params = Map::new();
-            params.insert("method".to_string(), json!("edit_org_label"));
+            params.insert("method".to_string(), json!("update_org_label"));
             params.insert("org".to_string(), json!(args.org));
             params.insert("id".to_string(), json!(args.id));
             insert_optional_string(&mut params, "name", args.name.as_deref());
@@ -2572,7 +2710,7 @@ fn plan_milestones(command: &MilestonesCommand) -> Result<PlannedCommand> {
         }
         MilestonesSubcommand::Edit(args) => {
             let mut params = Map::new();
-            params.insert("method".to_string(), json!("edit"));
+            params.insert("method".to_string(), json!("update"));
             params.insert("owner".to_string(), json!(args.target.owner));
             params.insert("repo".to_string(), json!(args.target.repo));
             params.insert("id".to_string(), json!(args.id));
@@ -2602,9 +2740,16 @@ fn plan_milestones(command: &MilestonesCommand) -> Result<PlannedCommand> {
 
 fn plan_releases(command: &ReleasesCommand) -> Result<PlannedCommand> {
     match &command.command {
+        ReleasesSubcommand::GetByTag(a) => Ok(PlannedCommand::tool_call(
+            "release_read",
+            json!({"method":"get_by_tag","owner":a.owner,"repo":a.repo,"tag":a.tag_name}),
+        )),
+        ReleasesSubcommand::Update(a) => a.plan(),
+        ReleasesSubcommand::Assets(a) => a.plan(),
         ReleasesSubcommand::List(args) => Ok(PlannedCommand::tool_call(
-            "list_releases",
+            "release_read",
             json!({
+                "method": "list",
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "page": args.page.page,
@@ -2612,15 +2757,17 @@ fn plan_releases(command: &ReleasesCommand) -> Result<PlannedCommand> {
             }),
         )),
         ReleasesSubcommand::Latest(args) => Ok(PlannedCommand::tool_call(
-            "get_latest_release",
+            "release_read",
             json!({
+                "method": "get_latest",
                 "owner": args.owner,
                 "repo": args.repo
             }),
         )),
         ReleasesSubcommand::Get(args) => Ok(PlannedCommand::tool_call(
-            "get_release",
+            "release_read",
             json!({
+                "method": "get",
                 "owner": args.owner,
                 "repo": args.repo,
                 "id": args.id
@@ -2628,6 +2775,7 @@ fn plan_releases(command: &ReleasesCommand) -> Result<PlannedCommand> {
         )),
         ReleasesSubcommand::Create(args) => {
             let mut params = Map::new();
+            params.insert("method".into(), json!("create"));
             params.insert("owner".to_string(), json!(args.target.owner));
             params.insert("repo".to_string(), json!(args.target.repo));
             params.insert("tag_name".to_string(), json!(args.tag_name));
@@ -2641,15 +2789,16 @@ fn plan_releases(command: &ReleasesCommand) -> Result<PlannedCommand> {
                 params.insert("is_pre_release".to_string(), json!(true));
             }
             Ok(PlannedCommand::tool_call(
-                "create_release",
+                "release_write",
                 Value::Object(params),
             ))
         }
         ReleasesSubcommand::Delete(args) => {
             require_yes(args.yes, "删除 release")?;
             Ok(PlannedCommand::tool_call(
-                "delete_release",
+                "release_write",
                 json!({
+                    "method": "delete",
                     "owner": args.target.owner,
                     "repo": args.target.repo,
                     "id": args.id
@@ -2662,8 +2811,9 @@ fn plan_releases(command: &ReleasesCommand) -> Result<PlannedCommand> {
 fn plan_tags(command: &TagsCommand) -> Result<PlannedCommand> {
     match &command.command {
         TagsSubcommand::List(args) => Ok(PlannedCommand::tool_call(
-            "list_tags",
+            "tag_read",
             json!({
+                "method": "list",
                 "owner": args.target.owner,
                 "repo": args.target.repo,
                 "page": args.page.page,
@@ -2671,8 +2821,9 @@ fn plan_tags(command: &TagsCommand) -> Result<PlannedCommand> {
             }),
         )),
         TagsSubcommand::Get(args) => Ok(PlannedCommand::tool_call(
-            "get_tag",
+            "tag_read",
             json!({
+                "method": "get",
                 "owner": args.owner,
                 "repo": args.repo,
                 "tag_name": args.tag_name
@@ -2680,21 +2831,23 @@ fn plan_tags(command: &TagsCommand) -> Result<PlannedCommand> {
         )),
         TagsSubcommand::Create(args) => {
             let mut params = Map::new();
+            params.insert("method".into(), json!("create"));
             params.insert("owner".to_string(), json!(args.target.owner));
             params.insert("repo".to_string(), json!(args.target.repo));
             params.insert("tag_name".to_string(), json!(args.tag_name));
             insert_optional_string(&mut params, "target", args.target_ref.as_deref());
             insert_optional_string(&mut params, "message", args.message.as_deref());
             Ok(PlannedCommand::tool_call(
-                "create_tag",
+                "tag_write",
                 Value::Object(params),
             ))
         }
         TagsSubcommand::Delete(args) => {
             require_yes(args.yes, "删除 tag")?;
             Ok(PlannedCommand::tool_call(
-                "delete_tag",
+                "tag_write",
                 json!({
+                    "method": "delete",
                     "owner": args.target.owner,
                     "repo": args.target.repo,
                     "tag_name": args.tag_name
@@ -2708,6 +2861,7 @@ fn plan_commits(command: &CommitsCommand) -> Result<PlannedCommand> {
     match &command.command {
         CommitsSubcommand::List(args) => {
             let mut params = Map::new();
+            params.insert("method".into(), json!("list"));
             params.insert("owner".to_string(), json!(args.owner));
             params.insert("repo".to_string(), json!(args.repo));
             params.insert("page".to_string(), json!(args.page.page));
@@ -2715,12 +2869,13 @@ fn plan_commits(command: &CommitsCommand) -> Result<PlannedCommand> {
             insert_optional_string(&mut params, "sha", args.sha.as_deref());
             insert_optional_string(&mut params, "path", args.path.as_deref());
             Ok(PlannedCommand::tool_call(
-                "list_commits",
+                "commit_read",
                 Value::Object(params),
             ))
         }
         CommitsSubcommand::Get(args) => {
             let mut params = json!({
+                "method": "get",
                 "owner": args.owner,
                 "repo": args.repo,
                 "sha": args.sha
@@ -2728,19 +2883,22 @@ fn plan_commits(command: &CommitsCommand) -> Result<PlannedCommand> {
             if args.include_diff {
                 params["include_diff"] = json!(true);
             }
-            Ok(PlannedCommand::tool_call("get_commit", params))
+            Ok(PlannedCommand::tool_call("commit_read", params))
         }
         CommitsSubcommand::Compare(args) => Ok(PlannedCommand::tool_call(
-            "compare_commits",
-            json!({"owner": args.target.owner, "repo": args.target.repo,
+            "commit_read",
+            json!({"method":"compare","owner": args.target.owner, "repo": args.target.repo,
                 "base": args.base, "head": args.head}),
         )),
-        CommitsSubcommand::Status(args) => Ok(PlannedCommand::tool_call(
-            "get_commit_status",
-            json!({"owner": args.target.owner, "repo": args.target.repo, "ref": args.git_ref}),
-        )),
+        CommitsSubcommand::Status(args) => {
+            let mut p = repo_params("get_status", &args.target);
+            p.insert("ref".into(), json!(args.git_ref));
+            insert_optional_u64(&mut p, "wait_seconds", args.wait_seconds.map(u64::from));
+            Ok(PlannedCommand::tool_call("commit_read", p.into()))
+        }
         CommitsSubcommand::StatusCreate(args) => {
             let mut params = Map::new();
+            params.insert("method".into(), json!("create_status"));
             params.insert("owner".to_string(), json!(args.target.owner));
             params.insert("repo".to_string(), json!(args.target.repo));
             params.insert("sha".to_string(), json!(args.sha));
@@ -2749,7 +2907,7 @@ fn plan_commits(command: &CommitsCommand) -> Result<PlannedCommand> {
             insert_optional_string(&mut params, "description", args.description.as_deref());
             insert_optional_string(&mut params, "target_url", args.target_url.as_deref());
             Ok(PlannedCommand::tool_call(
-                "create_commit_status",
+                "commit_write",
                 Value::Object(params),
             ))
         }
@@ -2817,7 +2975,7 @@ fn plan_pulls(command: &PullsCommand) -> Result<PlannedCommand> {
             params.insert("base".to_string(), json!(args.base));
             params.insert("title".to_string(), json!(args.title));
             insert_optional_string(&mut params, "body", args.body.as_deref());
-            insert_optional_u64_list(&mut params, "labels", &args.label_ids);
+            insert_labels(&mut params, &args.label_ids, &args.label_names);
             insert_optional_string_list(&mut params, "assignees", &args.assignees);
             insert_optional_u64(&mut params, "milestone", args.milestone);
             insert_optional_string_list(&mut params, "reviewers", &args.reviewers);
@@ -2846,7 +3004,7 @@ fn plan_pulls(command: &PullsCommand) -> Result<PlannedCommand> {
             } else {
                 insert_optional_string_list(&mut params, "assignees", &args.assignees);
             }
-            insert_optional_u64_list(&mut params, "labels", &args.label_ids);
+            insert_labels(&mut params, &args.label_ids, &args.label_names);
             insert_optional_u64(&mut params, "milestone", args.milestone);
             insert_optional_string(&mut params, "deadline", args.deadline.as_deref());
             if args.remove_deadline {
@@ -3019,16 +3177,16 @@ fn plan_pulls(command: &PullsCommand) -> Result<PlannedCommand> {
                 "comment_id": args.comment_id
             }),
         )),
-        PullsSubcommand::Diff(args) => Ok(PlannedCommand::tool_call(
-            "pull_request_read",
-            json!({
-                "owner": args.target.owner,
-                "repo": args.target.repo,
-                "pull_number": args.target.index,
-                "method": "get_diff",
-                "binary": args.binary
-            }),
-        )),
+        PullsSubcommand::Diff(args) => {
+            let mut p = json!({"method":"get_diff","owner":args.target.owner,"repo":args.target.repo,"pull_number":args.target.index});
+            if args.binary {
+                p["binary"] = json!(true);
+            }
+            if let Some(path) = &args.path {
+                p["path"] = json!(path);
+            }
+            Ok(PlannedCommand::tool_call("pull_request_read", p))
+        }
         PullsSubcommand::ReviewComments(args) => {
             let mut params = Map::new();
             params.insert("method".to_string(), json!("get_review_comments"));
@@ -3065,6 +3223,12 @@ fn with_optional_comment_filter(planned: PlannedCommand, comment_ids: &[u64]) ->
 
 fn plan_actions(command: &ActionsCommand) -> Result<PlannedCommand> {
     match &command.command {
+        ActionsSubcommand::RunDelete(a) => {
+            require_yes(a.yes, "删除工作流运行记录")?;
+            let mut p = repo_params("delete_run", &a.args.target);
+            p.insert("run_id".into(), json!(a.args.run_id));
+            Ok(PlannedCommand::tool_call("actions_run_write", p.into()))
+        }
         ActionsSubcommand::Workflows(args) => Ok(PlannedCommand::tool_call(
             "actions_run_read",
             json!({
@@ -3123,6 +3287,9 @@ fn plan_actions(command: &ActionsCommand) -> Result<PlannedCommand> {
         ActionsSubcommand::LogPreview(args) => {
             let mut params = Map::new();
             params.insert("method".to_string(), json!("get_job_log_preview"));
+            insert_optional_string(&mut params, "pattern", args.pattern.as_deref());
+            insert_optional_u64(&mut params, "context_lines", args.context_lines);
+            insert_optional_u64(&mut params, "offset", args.offset);
             params.insert("owner".to_string(), json!(args.owner));
             params.insert("repo".to_string(), json!(args.repo));
             params.insert("job_id".to_string(), json!(args.job_id));
@@ -3145,7 +3312,10 @@ fn plan_actions(command: &ActionsCommand) -> Result<PlannedCommand> {
             params.insert("workflow_id".to_string(), json!(args.workflow_id));
             params.insert("ref".to_string(), json!(args.git_ref));
             if let Some(inputs) = &args.inputs {
-                params.insert("inputs".to_string(), parse_json_object_input(inputs)?);
+                params.insert(
+                    "inputs".to_string(),
+                    parse_json_object_input(inputs, "workflow inputs")?,
+                );
             }
             Ok(PlannedCommand::tool_call(
                 "actions_run_write",
@@ -3241,9 +3411,17 @@ fn insert_optional_string_list(target: &mut Map<String, Value>, key: &str, value
     }
 }
 
-fn insert_optional_u64_list(target: &mut Map<String, Value>, key: &str, values: &[u64]) {
-    if !values.is_empty() {
-        target.insert(key.to_string(), json!(values));
+fn labels(ids: &[u64], names: &[String]) -> Vec<Value> {
+    ids.iter()
+        .copied()
+        .map(Value::from)
+        .chain(names.iter().map(|v| json!(v)))
+        .collect()
+}
+
+fn insert_labels(p: &mut Map<String, Value>, ids: &[u64], names: &[String]) {
+    if !ids.is_empty() || !names.is_empty() {
+        p.insert("labels".into(), Value::Array(labels(ids, names)));
     }
 }
 
@@ -3265,11 +3443,11 @@ fn parse_json_input(raw: &str) -> Result<Value> {
     serde_json::from_str(&source).with_context(|| format!("解析 JSON 参数失败: {source}"))
 }
 
-fn parse_json_object_input(raw: &str) -> Result<Value> {
+fn parse_json_object_input(raw: &str, field: &str) -> Result<Value> {
     let value = parse_json_input(raw)?;
     match value {
         Value::Object(_) => Ok(value),
-        _ => bail!("workflow inputs 必须是 JSON 对象"),
+        _ => bail!("{field} 必须是 JSON 对象"),
     }
 }
 
