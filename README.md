@@ -1,6 +1,6 @@
 # gitea-cli
 
-[![Version](https://img.shields.io/badge/version-1.14.0-blue)](https://github.com/fanbuz/gitea-cli/releases/tag/v1.14.0)
+[![Version](https://img.shields.io/badge/version-1.14.1-blue)](https://github.com/fanbuz/gitea-cli/releases/tag/v1.14.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 `gitea-cli` 是一个用 Rust 实现的本地命令行工具，用来把 Gitea MCP Server 暴露成可复用的 shell CLI。
@@ -61,6 +61,11 @@ gitea-cli repos file --owner OWNER --repo REPO
 gitea-cli repos file --owner OWNER --repo REPO --path docs
 gitea-cli repos file --owner OWNER --repo REPO --path README.md --sha COMMIT_SHA --start-line 1 --end-line 20
 ```
+
+`gitea-cli 1.14.1` 仍对齐 MCP Server 1.14.0，修复了三个缺少服务端必填参数的命令：
+
+- `projects issue-add` 和 `issue-remove` 必须传 `--column-id`，移除时传 issue 当前所在列，可用 `projects column-issues` 查询。
+- `repos dir` 省略 `--path` 时读取仓库根目录 `/`。
 
 项目命令仍支持当前用户、组织和仓库三个作用域，要求目标 Gitea **v28+**。列读取结果中的 `sorting` 和 `color` 字段原样保留。
 
@@ -161,7 +166,7 @@ gitea-cli projects column-create --org ORG --project-id 1 --title Todo
 gitea-cli projects column-update --org ORG --project-id 1 --column-id 2 --title Done
 gitea-cli projects column-issues --org ORG --project-id 1 --column-id 2
 gitea-cli projects issue-add --org ORG --project-id 1 --issue-id 123 --column-id 2
-gitea-cli projects issue-remove --org ORG --project-id 1 --issue-id 123 --yes
+gitea-cli projects issue-remove --org ORG --project-id 1 --column-id 2 --issue-id 123 --yes
 gitea-cli projects column-delete --org ORG --project-id 1 --column-id 2 --yes
 gitea-cli projects delete --org ORG --project-id 1 --yes
 ```

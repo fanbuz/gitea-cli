@@ -191,19 +191,19 @@ pub struct ColumnDeleteArgs {
 
 #[derive(Debug, Clone, Args)]
 pub struct ProjectIssueArgs {
+    // 工具 schema 未将 column_id 标为必填，但服务端缺少它时会拒绝请求。
     #[command(flatten)]
-    pub target: ProjectTarget,
+    pub target: ColumnTarget,
     /// issue 全局 ID，不是仓库内编号
     #[arg(long)]
     pub issue_id: u64,
-    #[arg(long)]
-    pub column_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Args)]
 pub struct ProjectIssueRemoveArgs {
+    // --column-id 为 issue 当前所在列，服务端必填。
     #[command(flatten)]
-    pub target: ProjectTarget,
+    pub target: ColumnTarget,
     /// issue 全局 ID，不是仓库内编号
     #[arg(long)]
     pub issue_id: u64,
@@ -335,16 +335,13 @@ pub fn plan(command: &ProjectsCommand) -> Result<PlannedCommand> {
             ("project_write", column_params(&a.target, "delete_column"))
         }
         IssueAdd(a) => {
-            let mut p = target_params(&a.target, "add_issue");
+            let mut p = column_params(&a.target, "add_issue");
             p["issue_id"] = json!(a.issue_id);
-            if let Some(v) = a.column_id {
-                p["column_id"] = json!(v);
-            }
             ("project_write", p)
         }
         IssueRemove(a) => {
             confirm(a.yes)?;
-            let mut p = target_params(&a.target, "remove_issue");
+            let mut p = column_params(&a.target, "remove_issue");
             p["issue_id"] = json!(a.issue_id);
             ("project_write", p)
         }

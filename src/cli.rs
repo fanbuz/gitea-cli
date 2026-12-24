@@ -672,7 +672,7 @@ pub struct RepoDirArgs {
     #[arg(long = "ref", default_value = "main")]
     pub git_ref: String,
     /// 目录路径；不传时读取仓库根目录
-    #[arg(long, default_value = "")]
+    #[arg(long, default_value = "/")]
     pub path: String,
 }
 

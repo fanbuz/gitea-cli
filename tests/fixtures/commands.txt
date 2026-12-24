@@ -35,7 +35,7 @@ projects columns-move --owner o --repo r --project-id 1 --column-id 1
 projects column-set-default --owner o --repo r --project-id 1 --column-id 1
 projects issue-add --owner o --repo r --project-id 1 --issue-id 1 --column-id 1
 projects issue-move --owner o --repo r --project-id 1 --column-id 1 --issue-id 1 --sorting 1
-projects issue-remove --owner o --repo r --project-id 1 --issue-id 1 --yes
+projects issue-remove --owner o --repo r --project-id 1 --column-id 1 --issue-id 1 --yes
 releases get-by-tag --owner o --repo r --tag 1
 releases update --owner o --repo r --id 1 --tag 1 --title 1 --target 1 --body 1 --draft true --pre-release true
 releases assets list --owner o --repo r --id 1 --page 1 --page-size 1
