@@ -101,7 +101,18 @@ fn run_cli(cli: &Cli) -> Result<Value> {
             filter,
         } => {
             let mut session = start_session(cli)?;
-            let result = session.call_tool(&tool, params)?;
+            let result = session.call_tool(&tool, params).map_err(|error| {
+                if !matches!(cli.command, crate::cli::Command::Mcp(_))
+                    && error
+                        .to_string()
+                        .to_ascii_lowercase()
+                        .contains("unknown tool")
+                {
+                    anyhow!("{error}。请检查 Gitea MCP Server 版本并运行 gitea-cli doctor。")
+                } else {
+                    error
+                }
+            })?;
             let wrapped = json!({
                 "ok": true,
                 "kind": "tool_call",
@@ -233,6 +244,98 @@ fn run_config_validate(cli: &Cli) -> Result<Value> {
     }))
 }
 
+// 与所有高层命令实际使用的工具保持一致，由契约测试核对。
+pub const CLI_TOOLS: &[&str] = &[
+    "actions_run_read",
+    "actions_run_write",
+    "branch_read",
+    "branch_write",
+    "commit_read",
+    "commit_write",
+    "create_or_update_file",
+    "create_organization",
+    "delete_file",
+    "get_dir_contents",
+    "get_file_contents",
+    "get_me",
+    "get_repository_tree",
+    "get_user_orgs",
+    "issue_read",
+    "issue_write",
+    "label_read",
+    "label_write",
+    "list_issues",
+    "list_pull_requests",
+    "milestone_read",
+    "milestone_write",
+    "project_read",
+    "project_write",
+    "pull_request_read",
+    "pull_request_review_write",
+    "pull_request_write",
+    "release_read",
+    "release_write",
+    "repo_read",
+    "repo_write",
+    "search_issues",
+    "tag_read",
+    "tag_write",
+    "timetracking_read",
+    "timetracking_write",
+];
+const LEGACY_TOOLS: &[&str] = &[
+    "attachment_read",
+    "compare_commits",
+    "create_branch",
+    "create_commit_status",
+    "create_release",
+    "create_repo",
+    "create_tag",
+    "delete_branch",
+    "delete_release",
+    "delete_tag",
+    "fork_repo",
+    "get_commit",
+    "get_commit_status",
+    "get_latest_release",
+    "get_release",
+    "get_tag",
+    "list_branches",
+    "list_commits",
+    "list_my_repos",
+    "list_org_repos",
+    "list_releases",
+    "list_tags",
+    "rename_branch",
+];
+
+fn check_contract(result: &Value, issues: &mut Vec<String>, warnings: &mut Vec<String>) -> bool {
+    let names: std::collections::HashSet<_> = result["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["name"].as_str())
+        .collect();
+    if let Some(legacy) = LEGACY_TOOLS.iter().find(|&&name| names.contains(name)) {
+        issues.push(format!(
+            "检测到旧工具 {legacy}，需要 Gitea MCP Server 1.12.0+，请同步升级 CLI 和服务端"
+        ));
+    } else {
+        let missing: Vec<_> = CLI_TOOLS
+            .iter()
+            .copied()
+            .filter(|name| !names.contains(name))
+            .collect();
+        if !missing.is_empty() {
+            warnings.push(format!(
+                "缺少高层命令使用的工具（请检查 --read-only、--tools 或 --scope）: {}",
+                missing.join(", ")
+            ));
+        }
+    }
+    names.contains("get_me")
+}
+
 fn run_doctor(cli: &Cli) -> Result<Value> {
     let config_path = resolve_runtime_config_path(cli)?;
     let config_exists = config_path.exists();
@@ -269,9 +372,12 @@ fn run_doctor(cli: &Cli) -> Result<Value> {
                 } else {
                     match McpSession::start(&config) {
                         Ok(mut session) => {
+                            let mut probe_auth = true;
                             match session.list_tools() {
                                 Ok(result) => {
                                     startup_ok = true;
+                                    probe_auth =
+                                        check_contract(&result, &mut issues, &mut warnings);
                                     tools_count = result
                                         .get("tools")
                                         .and_then(Value::as_array)
@@ -282,13 +388,17 @@ fn run_doctor(cli: &Cli) -> Result<Value> {
                                 }
                             }
 
-                            match session.call_tool("get_me", json!({})) {
-                                Ok(_) => {
-                                    auth_ok = true;
+                            if probe_auth {
+                                match session.call_tool("get_me", json!({})) {
+                                    Ok(_) => {
+                                        auth_ok = true;
+                                    }
+                                    Err(error) => {
+                                        issues.push(format!("MCP 认证探测失败: {error}"));
+                                    }
                                 }
-                                Err(error) => {
-                                    issues.push(format!("MCP 认证探测失败: {error}"));
-                                }
+                            } else {
+                                warnings.push("未提供 get_me，已跳过认证探测".into());
                             }
                         }
                         Err(error) => {

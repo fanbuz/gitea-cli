@@ -9,6 +9,19 @@ use serde_json::{Value, json};
 use crate::config::GiteaServerConfig;
 use crate::output::normalize_tool_result;
 
+/// 官方 MCP Server 的 stdio 单条消息上限。超出后服务端会直接断开连接，不返回原因。
+const MAX_REQUEST_BYTES: u64 = 16 * 1024 * 1024;
+
+pub fn ensure_request_size(bytes: u64) -> Result<()> {
+    if bytes > MAX_REQUEST_BYTES {
+        bail!(
+            "请求约 {:.1} MiB，超过 MCP stdio 单条消息 16 MiB 的上限；上传内容按 Base64 编码后计算，原始文件需小于 12 MiB",
+            bytes as f64 / (1024.0 * 1024.0)
+        );
+    }
+    Ok(())
+}
+
 pub fn encode_message(payload: &Value) -> Vec<u8> {
     let mut raw = encode_value(payload).into_bytes();
     raw.push(b'\n');
@@ -179,8 +192,11 @@ impl McpSession {
     }
 
     fn send(&mut self, payload: &Value) -> Result<()> {
+        let message = encode_message(payload);
+        // 末尾换行符不计入单条消息长度。
+        ensure_request_size(message.len() as u64 - 1)?;
         self.writer
-            .write_all(&encode_message(payload))
+            .write_all(&message)
             .context("写入 MCP 请求失败")?;
         self.writer.flush().context("刷新 MCP 请求失败")
     }
@@ -261,7 +277,14 @@ fn encode_value(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_tool_call_result;
+    use super::{ensure_request_size, normalize_tool_call_result};
+
+    #[test]
+    fn request_size_limit_matches_server_stdio_limit() {
+        assert!(ensure_request_size(16 * 1024 * 1024).is_ok());
+        let error = ensure_request_size(16 * 1024 * 1024 + 1).unwrap_err();
+        assert!(error.to_string().contains("16 MiB"));
+    }
 
     #[test]
     fn tool_call_result_with_is_error_returns_error() {

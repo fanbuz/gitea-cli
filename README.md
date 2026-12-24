@@ -1,6 +1,6 @@
 # gitea-cli
 
-[![Version](https://img.shields.io/badge/version-1.10.0-blue)](https://github.com/fanbuz/gitea-cli/releases/tag/v1.10.0)
+[![Version](https://img.shields.io/badge/version-1.14.0-blue)](https://github.com/fanbuz/gitea-cli/releases/tag/v1.14.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 `gitea-cli` 是一个用 Rust 实现的本地命令行工具，用来把 Gitea MCP Server 暴露成可复用的 shell CLI。
@@ -26,6 +26,45 @@
 - 提供 release 与 tag 的创建、删除高层命令，覆盖常见版本对象写操作
 - 当 MCP 返回单条 JSON 文本内容时，自动补充 `result.parsed`
 - 保留 `mcp call` 原始出口，方便覆盖未封装的工具
+
+## Gitea MCP 1.14.0 Compatibility
+
+`gitea-cli 1.14.0` 对齐 [Gitea MCP Server 1.14.0](https://gitea.com/gitea/gitea-mcp/releases/tag/v1.14.0)：
+
+**请同时升级 CLI 与 MCP Server。** CLI 1.14.0 要求 MCP **1.12.0+**。从 1.12.0 起，仓库、分支、提交、发布和标签等工具按读写整合，参数统一为 snake_case。旧工具名只能用于服务端的 `--tools` 白名单，直接调用会报 `unknown tool`。升级后运行 `gitea-cli --json doctor` 核对工具契约。
+
+- `repos get/update` 读取或修改仓库设置，支持替换全部主题。`branch-get` 查看单个分支，`branch-protections` 和 `branch-protection-get/create/update/delete` 管理分支保护。
+- `releases get-by-tag/update` 按标签查询或按 ID 更新发布。`releases assets` 和 `issues attachments` 均支持列出、查看、下载、上传及删除附件。上传时 CLI 读取本地文件并编码为 Base64，未传 `--name` 时使用文件名。受 MCP stdio 单条消息 16 MiB 的上限约束，单个文件需小于 12 MiB，更大的文件请通过 Gitea 网页或 API 上传。
+- Issue 和 PR 写操作可混用 `--label` 与 `--label-id`。名称按字符串发送，ID 按数字发送。删除单个标签时二选一。
+- `issues comment-delete` 和 `actions run-delete` 支持删除评论和运行记录，均需 `--yes`。`pulls diff --path` 限定文件，`commits status --wait-seconds` 可等待 0 到 45 秒。
+- `actions log-preview` 的 `--pattern`、`--context-lines` 和 `--offset` 需要 MCP **1.13.0+**。服务端只处理已换行的完整日志，从字节偏移所在行起按 RE2 正则匹配，默认保留匹配行前后各 2 行，再取末尾 200 行、最多 65536 字节。传入偏移或正则不会取消这些限制。增量读取可传上次返回的 `bytes`，遇到 `truncated: true` 时应从原偏移调大限制重读。任务重跑后从 0 开始。MCP 1.12.0 会忽略这三个参数并返回普通预览，不会报错。
+- `repos branch-delete` 在 MCP **1.14.0+** 上会返回 Gitea 拒绝删除的原因，例如 `branch protected`。更早的版本即使删除被拒绝，也会返回 `Branch Deleted`。
+- `projects column-create --color`、`column-update --color/--sorting`：设置列颜色和排序。更新时可单独修改标题、颜色或排序，至少指定一项；列排序范围为 `-128..127`。
+- `projects columns-move`：按指定顺序重排项目的全部列；`--column-id` 可重复或以逗号分隔，不能重复 ID。全部列是否齐全由服务端校验。
+- `projects column-set-default`：设置默认列。
+- `projects issue-move`：将 issue 移动到目标列，可用 `--sorting` 指定列内位置；不传时追加到列末尾。`--issue-id` 使用全局 ID，位置参数不受列排序的 `-128..127` 范围限制。
+- `repos file`：`--path`、`--ref` 均可省略，分别使用根目录 `/` 和仓库默认分支。新增 `--sha` 指定 commit SHA，同时传入 `--ref` 时由 SHA 优先。目录路径返回条目数组。
+
+```bash
+gitea-cli repos update --owner OWNER --repo REPO --options '{"description":"示例仓库"}' --topic rust --topic cli
+gitea-cli repos branch-protection-update --owner OWNER --repo REPO --rule-name main --options @rule.json
+gitea-cli releases update --owner OWNER --repo REPO --id 12 --draft false
+gitea-cli releases assets upload --owner OWNER --repo REPO --id 12 --file ./build.zip
+gitea-cli issues labels-add --owner OWNER --repo REPO --index 3 --label bug --label-id 5
+gitea-cli actions log-preview --owner OWNER --repo REPO --job-id 7 --pattern 'FAIL|::error::' --context-lines 3 --offset 0
+gitea-cli projects column-create --org ORG --project-id 1 --title Todo --color '#FF0000'
+gitea-cli projects column-update --org ORG --project-id 1 --column-id 2 --color '#00FF00' --sorting 0
+gitea-cli projects columns-move --org ORG --project-id 1 --column-id 3,2,4
+gitea-cli projects column-set-default --org ORG --project-id 1 --column-id 2
+gitea-cli projects issue-move --org ORG --project-id 1 --issue-id 123 --column-id 2 --sorting 0
+gitea-cli repos file --owner OWNER --repo REPO
+gitea-cli repos file --owner OWNER --repo REPO --path docs
+gitea-cli repos file --owner OWNER --repo REPO --path README.md --sha COMMIT_SHA --start-line 1 --end-line 20
+```
+
+项目命令仍支持当前用户、组织和仓库三个作用域，要求目标 Gitea **v28+**。列读取结果中的 `sorting` 和 `color` 字段原样保留。
+
+**文件读取默认行为变化：** `repos file` 不再自动指定 `main`。需要固定读取 `main` 的脚本应显式传 `--ref main`。`repos dir` 保持原有默认行为。文件结果仍可从 `result.parsed` 读取；服务端额外返回的 `result.structuredContent` 原样保留，不改变已有字段裁剪路径。目录返回数组，体积较大的文件可能只有文本内容，CLI 仍生成 `result.parsed`。
 
 ## Gitea MCP 1.10.0 Compatibility
 
@@ -165,7 +204,7 @@ Review comment 回复需要目标 Gitea 实例为 1.27.0+；thread resolve/unres
 ## Requirements
 
 - Rust toolchain
-- 可执行的 Gitea MCP Server，例如官方项目 [`gitea/gitea-mcp`](https://gitea.com/gitea/gitea-mcp)
+- Gitea MCP Server **1.12.0+**，日志筛选与偏移需要 **1.13.0+**，建议与 CLI 一起升级到 1.14.0。参见官方项目 [`gitea/gitea-mcp`](https://gitea.com/gitea/gitea-mcp)
 - 已配置好的 `~/.config/gitea-cli/config.toml`
 
 示例配置：
@@ -190,7 +229,7 @@ token_env = "GITEA_ACCESS_TOKEN"
 
 认证也可以使用 `token_file` 或 `token`，其中明文 `token` 会在 `doctor` 中提示安全风险。
 
-如果只希望启动部分 MCP 工具域，可在 Gitea MCP 1.5.0+ 中配置：
+如需仅启动部分 MCP 工具域，可配置：
 
 ```toml
 args = ["-t", "stdio", "--scope", "issue,actions"]
@@ -286,6 +325,7 @@ gitea-cli --json resolve issue https://your-gitea.example.com/YOUR_ORG/YOUR_REPO
 直接调用底层 MCP 工具：
 
 ```bash
+gitea-cli --json mcp call branch_read --params '{"owner":"YOUR_ORG","repo":"YOUR_REPO","method":"list"}'
 gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_REPO","issue_number":123,"method":"get"}'
 ```
 
@@ -316,7 +356,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
 ### Health
 
 - `gitea-cli --json doctor`
-  检查 `~/.config/gitea-cli/config.toml`、MCP 命令是否在 `PATH` 中、MCP 能否启动、认证是否可用，以及当前可用工具数量。
+  检查 `~/.config/gitea-cli/config.toml`、MCP 命令是否在 `PATH` 中、MCP 能否启动、认证是否可用，以及当前可用工具数量。发现旧工具名时 `ok` 为 `false`。仅缺少部分工具时会在 `warnings` 中列出，便于排查 `--read-only`、`--tools` 和 `--scope`。缺少 `get_me` 时跳过认证探测，`auth.ok` 保持 `false`。
 
 - `gitea-cli --json tools list`
   列出当前 Gitea MCP Server 暴露出来的全部工具，便于确认高层命令之外还能直接调用什么。
@@ -331,6 +371,21 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
 
 ### Repositories
 
+- `gitea-cli --json repos get --owner YOUR_ORG --repo YOUR_REPO`
+  查看仓库详情。
+
+- `gitea-cli --json repos update --owner YOUR_ORG --repo YOUR_REPO --options @settings.json --topic rust`
+  至少提供设置或主题之一。`--options` 接受 JSON 对象或 `@文件`。可重复的 `--topic` 替换全部主题，清空时单独使用 `--clear-topics`，两者互斥。
+
+- `gitea-cli --json repos branch-get --owner YOUR_ORG --repo YOUR_REPO --branch main`
+  读取单个分支。
+
+- `gitea-cli --json repos branch-protections --owner YOUR_ORG --repo YOUR_REPO`
+  列出保护规则。用 `branch-protection-get --rule-name main` 查看单条规则。
+
+- `gitea-cli --json repos branch-protection-create --owner YOUR_ORG --repo YOUR_REPO --rule-name main --options @rule.json`
+  创建时可省略设置。使用 `branch-protection-update` 更新时必须提供非空 JSON 对象或对应的 `@文件`。使用 `branch-protection-delete --rule-name main --yes` 删除规则。
+
 - `gitea-cli --json repos list --owner YOUR_ORG`
   列出指定组织下的仓库；如果不传 `--owner`，则读取当前用户自己的仓库列表。
 
@@ -341,7 +396,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   基于指定已有分支创建新分支，适合在自动化脚本或 agent 协作流里快速补齐分支准备动作。
 
 - `gitea-cli --json repos branch-rename --owner YOUR_ORG --repo YOUR_REPO --branch feature/old-name --new-name feature/new-name`
-  重命名指定仓库分支，对齐 Gitea MCP 1.7.0 新增的 `rename_branch` 工具。
+  重命名指定仓库分支，调用 `branch_write` 的 `rename` 方法。
 
 - `gitea-cli --json repos branch-delete --owner YOUR_ORG --repo YOUR_REPO --branch feature/new-command --yes`
   删除指定仓库分支，属于危险操作，必须显式传 `--yes`。
@@ -353,7 +408,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   读取某个仓库在指定 `ref` 下的目录内容；不传 `--path` 时默认读取仓库根目录。
 
 - `gitea-cli --json repos file --owner YOUR_ORG --repo YOUR_REPO --path README.md --ref main --with-lines`
-  读取某个仓库文件内容，可选 `--with-lines` 让底层返回逐行内容。
+  省略路径时读取根目录，省略 `--ref` 和 `--sha` 时使用仓库默认分支。可选 `--with-lines` 让底层返回逐行内容。
 
 - `gitea-cli --json repos file-create --owner YOUR_ORG --repo YOUR_REPO --path docs/guide.md --branch main --message "create guide" --content "# guide"`
   在指定分支创建仓库文件，也可以改用 `--content-file ./guide.md` 从本地文件读取内容；可选 `--new-branch` 在新分支上提交。
@@ -365,6 +420,18 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   删除仓库文件，必须同时提供当前文件 `--sha` 和确认参数 `--yes`。
 
 ### Releases
+
+- `gitea-cli --json releases get-by-tag --owner YOUR_ORG --repo YOUR_REPO --tag v1.0.0`
+  按标签读取发布详情。
+
+- `gitea-cli --json releases update --owner YOUR_ORG --repo YOUR_REPO --id 12 --pre-release false`
+  至少指定 `--tag`、`--title`、`--target`、`--body`、`--draft`、`--pre-release` 中的一项。布尔值显式传 `true` 或 `false`，省略的字段与空字符串保持原值。
+
+- `gitea-cli --json releases assets list --owner YOUR_ORG --repo YOUR_REPO --id 12`
+  列出发布附件，支持 `--page` 和 `--page-size`。同一发布下用 `get --attachment-id 7` 查看附件，用 `download --attachment-id 7 --output-path ./build.zip` 下载，用 `delete --attachment-id 7 --yes` 删除。
+
+- `gitea-cli --json releases assets upload --owner YOUR_ORG --repo YOUR_REPO --id 12 --file ./build.zip --name app.zip`
+  上传附件，可省略 `--name`。
 
 - `gitea-cli --json releases list --owner YOUR_ORG --repo YOUR_REPO`
   列出某个仓库的 release 列表，适合做版本盘点和发版记录查询。
@@ -397,6 +464,9 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
 
 ### Commits
 
+- `gitea-cli --json commits status --owner YOUR_ORG --repo YOUR_REPO --ref main --wait-seconds 30`
+  查看提交状态，可选等待 0 到 45 秒。
+
 - `gitea-cli --json commits list --owner YOUR_ORG --repo YOUR_REPO`
   列出某个仓库的提交历史，支持 `--sha`、`--path` 和分页参数做过滤。
 
@@ -404,6 +474,17 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   按 commit SHA 读取单个提交详情。
 
 ### Issues
+
+`create`、`update`、`labels-add`、`labels-replace` 可重复传入 `--label bug` 和 `--label-id 1`。`labels-add` 和 `labels-replace` 至少指定一个标签，清空请用 `labels-clear --yes`。`label-remove` 必须从两种参数中选择一种。
+
+- `gitea-cli --json issues comment-delete --owner YOUR_ORG --repo YOUR_REPO --comment-id 88 --yes`
+  按评论 ID 删除评论。
+
+- `gitea-cli --json issues attachments upload --owner YOUR_ORG --repo YOUR_REPO --index 123 --file ./report.txt`
+  上传本地文件，可选 `--name`。上传和删除均可用 `--comment-id 88` 代替 `--index 123` 指向评论。
+
+- `gitea-cli --json issues attachments delete --owner YOUR_ORG --repo YOUR_REPO --comment-id 88 --attachment-id 7 --yes`
+  删除指定附件。
 
 - `gitea-cli --json issues list --owner YOUR_ORG --repo YOUR_REPO --state open`
   列出某个仓库的 Issue，支持状态、标签、时间范围和分页参数。
@@ -524,6 +605,8 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
 
 ### Pull Requests
 
+`pulls create` 和 `pulls update` 支持重复或混用 `--label` 与 `--label-id`。
+
 - `gitea-cli --json pulls list --owner YOUR_ORG --repo YOUR_REPO --state open`
   列出某个仓库的 Pull Request，适合做待合并队列和状态排查。
 
@@ -540,7 +623,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   读取单个 Pull Request 的详情，包括标题、状态、分支信息等。
 
 - `gitea-cli --json pulls diff --owner YOUR_ORG --repo YOUR_REPO --index 12`
-  读取单个 Pull Request 的 diff 内容，用于脚本化审查或上下文提取。
+  读取单个 Pull Request 的 diff 内容，可用 `--path src/main.rs` 只查看指定文件。
 
 - `gitea-cli --json pulls review-comments --owner YOUR_ORG --repo YOUR_REPO --index 12`
   一次读取整个 Pull Request 的 review comments；可选传入 `--review-id 7` 只读取指定 review。
@@ -583,6 +666,9 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
 
 ### Actions
 
+- `gitea-cli --json actions run-delete --owner YOUR_ORG --repo YOUR_REPO --run-id 456 --yes`
+  删除指定运行记录。
+
 - `gitea-cli --json actions workflows --owner YOUR_ORG --repo YOUR_REPO`
   列出某个仓库的 Actions workflows。
 
@@ -596,7 +682,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   读取单个 Actions job 的完整详情。
 
 - `gitea-cli --json actions log-preview --owner YOUR_ORG --repo YOUR_REPO --job-id 789`
-  读取某个 job 的日志预览，适合先快速看失败摘要，不必先下载完整日志。
+  读取某个 job 的日志预览，支持 `--pattern`、`--context-lines` 和 `--offset`（MCP 1.13.0+），用 `--tail-lines` 和 `--max-bytes` 控制返回量。
 
 - `gitea-cli --json actions dispatch --owner YOUR_ORG --repo YOUR_REPO --workflow-id release.yml --ref main --inputs '{"env":"prod"}'`
   触发指定 workflow 运行，支持以内联 JSON 或 `@file` 方式传入 inputs。
@@ -634,25 +720,28 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   已提供 `me`、`orgs list`。
 
 - [x] 仓库基础读取
-  已提供 `repos list`、`repos branches`、`repos tree`。
+  已提供 `repos list/get/branches/branch-get/tree`。
 
-- [ ] 仓库写操作与高级仓库管理
+- [x] 仓库设置、主题与分支保护
+  已提供 `repos update`、`repos branch-protections`、`repos branch-protection-get/create/update/delete`。
+
+- [ ] 仓库创建、派生与搜索
   暂未单独封装 `create repo`、`fork repo`、`search repos` 等高层命令。
 
 - [x] 分支写操作
   已提供 `repos branch-create`、`repos branch-rename`、`repos branch-delete`。
 
 - [x] Release / Tag / Commit
-  已提供 `releases list/latest/get/create/delete`、`tags list/get/create/delete`、`commits list/get`。
+  已提供 `releases list/latest/get/get-by-tag/create/update/delete`、`releases assets list/get/download/upload/delete`、`tags list/get/create/delete`、`commits list/get/compare/status/status-create`。
 
 - [x] 文件与目录内容管理
   已提供 `repos dir`、`repos file`、`repos file-create`、`repos file-update`、`repos file-delete`。
 
 - [x] Issue 读取与写操作
-  已提供 `issues list/get/comments/search/create/update/comment-add/comment-edit/labels/labels-add/label-remove/labels-replace/labels-clear`，其中 `issues comments` 支持通过可重复 `--comment-id` 过滤评论子集。
+  已提供 `issues list/get/comments/search/create/update/comment-add/comment-edit/comment-delete/labels/labels-add/label-remove/labels-replace/labels-clear`，其中 `issues comments` 支持通过可重复 `--comment-id` 过滤评论子集。
 
 - [x] Issue 与评论附件
-  已提供 `issues attachments list/get/download`。
+  已提供 `issues attachments list/get/download/upload/delete`。
 
 - [x] Pull Request 主体读写操作
   已提供 `pulls list/create/update/merge/get/diff/review-comments/reviews/review-get`。
@@ -664,7 +753,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
   已提供 `actions workflows`、`actions runs`、`actions jobs`、`actions job`、`actions log-preview`。
 
 - [x] Actions 执行控制
-  已提供 `actions dispatch`、`actions cancel`、`actions rerun`。
+  已提供 `actions dispatch`、`actions cancel`、`actions rerun`、`actions run-delete`。
 
 - [ ] Actions 配置管理
   暂未单独封装 secrets、variables 等高层命令。
@@ -702,7 +791,7 @@ gitea-cli --json mcp call issue_read --params '{"owner":"YOUR_ORG","repo":"YOUR_
 
 - 高层命令以排查与受控写操作为主
 - `mcp call` 是原始逃生口，理论上可以调用更多写操作工具
-- `issues label-remove`、`issues labels-clear`、`issues time reset-stopwatch`、`issues time delete`、`labels repo-delete`、`labels org-delete`、`milestones delete`、`releases delete`、`tags delete` 这类危险操作必须显式传 `--yes`
+- `repos branch-protection-delete`、`releases assets delete`、`issues attachments delete`、`issues comment-delete`、`actions run-delete`、`issues label-remove`、`issues labels-clear`、`issues time reset-stopwatch`、`issues time delete`、`labels repo-delete`、`labels org-delete`、`milestones delete`、`releases delete`、`tags delete` 这类危险操作必须显式传 `--yes`
 - 其余写命令保持可脚本化，不额外弹确认
 
 ## Development

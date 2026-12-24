@@ -57,9 +57,9 @@ fn new_command_help_is_consistent() {
 
 #[test]
 fn single_commit_diff_is_opt_in_and_existing_request_is_unchanged() {
-    let original = json!({"owner":"team", "repo":"project", "sha":"abc"});
+    let original = json!({"method":"get", "owner":"team", "repo":"project", "sha":"abc"});
     assert_eq!(
-        command("commits", "get", &["--sha", "abc"], "get_commit"),
+        command("commits", "get", &["--sha", "abc"], "commit_read"),
         original
     );
     let mut with_diff = original;
@@ -69,7 +69,7 @@ fn single_commit_diff_is_opt_in_and_existing_request_is_unchanged() {
             "commits",
             "get",
             &["--sha", "abc", "--include-diff"],
-            "get_commit"
+            "commit_read"
         ),
         with_diff
     );
@@ -82,19 +82,14 @@ fn compare_preserves_base_head_and_ref_paths() {
             "commits",
             "compare",
             &["--base", "release/v1", "--head", "feature/中文"],
-            "compare_commits"
+            "commit_read"
         ),
-        json!({"owner":"team", "repo":"project", "base":"release/v1", "head":"feature/中文"})
+        json!({"method":"compare", "owner":"team", "repo":"project", "base":"release/v1", "head":"feature/中文"})
     );
     for reference in ["main", "v1.10.0", "abc123"] {
         assert_eq!(
-            command(
-                "commits",
-                "status",
-                &["--ref", reference],
-                "get_commit_status"
-            ),
-            json!({"owner":"team", "repo":"project", "ref":reference})
+            command("commits", "status", &["--ref", reference], "commit_read"),
+            json!({"method":"get_status", "owner":"team", "repo":"project", "ref":reference})
         );
     }
 }
@@ -107,9 +102,9 @@ fn commit_status_all_states_and_optional_fields_match_server_contract() {
                 "commits",
                 "status-create",
                 &["--sha", "abc", "--state", state],
-                "create_commit_status"
+                "commit_write"
             ),
-            json!({"owner":"team", "repo":"project", "sha":"abc", "state":state})
+            json!({"method":"create_status", "owner":"team", "repo":"project", "sha":"abc", "state":state})
         );
     }
     assert_eq!(
@@ -128,9 +123,9 @@ fn commit_status_all_states_and_optional_fields_match_server_contract() {
                 "--target-url",
                 "https://ci.example.com/1"
             ],
-            "create_commit_status"
+            "commit_write"
         ),
-        json!({"owner":"team", "repo":"project", "sha":"abc", "state":"success", "context":"ci/build", "description":"构建通过\n$HOME", "target_url":"https://ci.example.com/1"})
+        json!({"method":"create_status", "owner":"team", "repo":"project", "sha":"abc", "state":"success", "context":"ci/build", "description":"构建通过\n$HOME", "target_url":"https://ci.example.com/1"})
     );
     assert!(
         plan(
@@ -355,7 +350,7 @@ fn repo_label_exclusive_supports_creation_and_explicit_false_without_resetting_b
                 &["--id", "6", "--exclusive", value],
                 "label_write"
             ),
-            json!({"method":"edit_repo_label", "owner":"team", "repo":"project", "id":6, "exclusive":value=="true"})
+            json!({"method":"update_repo_label", "owner":"team", "repo":"project", "id":6, "exclusive":value=="true"})
         );
     }
     assert!(

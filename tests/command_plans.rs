@@ -336,8 +336,9 @@ fn repos_list_with_owner_uses_org_repos() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "list_org_repos",
+            "repo_read",
             serde_json::json!({
+                "method": "list_org_repos",
                 "org": "XINTUKJ",
                 "page": 2,
                 "per_page": 50
@@ -347,7 +348,7 @@ fn repos_list_with_owner_uses_org_repos() {
 }
 
 #[test]
-fn repos_branch_create_maps_to_create_branch() {
+fn repos_branch_create_maps_to_branch_write_create() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "repos",
@@ -368,8 +369,9 @@ fn repos_branch_create_maps_to_create_branch() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "create_branch",
+            "branch_write",
             serde_json::json!({
+                "method": "create",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "branch": "feature/new-command",
@@ -380,7 +382,7 @@ fn repos_branch_create_maps_to_create_branch() {
 }
 
 #[test]
-fn repos_branch_rename_maps_to_rename_branch() {
+fn repos_branch_rename_maps_to_branch_write_rename() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "repos",
@@ -401,8 +403,9 @@ fn repos_branch_rename_maps_to_rename_branch() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "rename_branch",
+            "branch_write",
             serde_json::json!({
+                "method": "rename",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "branch": "feature/old-name",
@@ -503,7 +506,7 @@ fn repos_file_maps_to_get_file_contents_with_lines() {
                 "repo": "simba-ehr-frontend",
                 "ref": "main",
                 "path": "README.md",
-                "withLines": true
+                "with_lines": true
             })
         )
     );
@@ -795,8 +798,9 @@ fn repos_branch_delete_maps_when_confirmed() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "delete_branch",
+            "branch_write",
             serde_json::json!({
+                "method": "delete",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "branch": "feature/new-command"
@@ -828,7 +832,7 @@ fn resolve_issue_url_extracts_coordinates() {
 }
 
 #[test]
-fn releases_latest_maps_to_get_latest_release() {
+fn releases_latest_maps_to_release_read_get_latest() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "releases",
@@ -845,8 +849,9 @@ fn releases_latest_maps_to_get_latest_release() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "get_latest_release",
+            "release_read",
             serde_json::json!({
+                "method": "get_latest",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend"
             })
@@ -855,7 +860,7 @@ fn releases_latest_maps_to_get_latest_release() {
 }
 
 #[test]
-fn releases_list_maps_to_list_releases() {
+fn releases_list_maps_to_release_read_list() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "releases",
@@ -876,8 +881,9 @@ fn releases_list_maps_to_list_releases() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "list_releases",
+            "release_read",
             serde_json::json!({
+                "method": "list",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "page": 3,
@@ -888,7 +894,7 @@ fn releases_list_maps_to_list_releases() {
 }
 
 #[test]
-fn releases_get_maps_to_get_release() {
+fn releases_get_maps_to_release_read_get() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "releases",
@@ -907,8 +913,9 @@ fn releases_get_maps_to_get_release() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "get_release",
+            "release_read",
             serde_json::json!({
+                "method": "get",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "id": 12
@@ -918,7 +925,7 @@ fn releases_get_maps_to_get_release() {
 }
 
 #[test]
-fn releases_create_maps_to_create_release() {
+fn releases_create_maps_to_release_write_create() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "releases",
@@ -945,8 +952,9 @@ fn releases_create_maps_to_create_release() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "create_release",
+            "release_write",
             serde_json::json!({
+                "method": "create",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "tag_name": "v0.0.7",
@@ -1001,8 +1009,9 @@ fn releases_delete_maps_when_confirmed() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "delete_release",
+            "release_write",
             serde_json::json!({
+                "method": "delete",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "id": 12
@@ -1012,7 +1021,7 @@ fn releases_delete_maps_when_confirmed() {
 }
 
 #[test]
-fn tags_get_maps_to_get_tag() {
+fn tags_get_maps_to_tag_read_get() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "tags",
@@ -1031,8 +1040,9 @@ fn tags_get_maps_to_get_tag() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "get_tag",
+            "tag_read",
             serde_json::json!({
+                "method": "get",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "tag_name": "v0.0.2"
@@ -1042,7 +1052,7 @@ fn tags_get_maps_to_get_tag() {
 }
 
 #[test]
-fn tags_create_maps_to_create_tag() {
+fn tags_create_maps_to_tag_write_create() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "tags",
@@ -1065,8 +1075,9 @@ fn tags_create_maps_to_create_tag() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "create_tag",
+            "tag_write",
             serde_json::json!({
+                "method": "create",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "tag_name": "v0.0.7",
@@ -1118,8 +1129,9 @@ fn tags_delete_maps_when_confirmed() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "delete_tag",
+            "tag_write",
             serde_json::json!({
+                "method": "delete",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "tag_name": "v0.0.7"
@@ -1129,7 +1141,7 @@ fn tags_delete_maps_when_confirmed() {
 }
 
 #[test]
-fn tags_list_maps_to_list_tags() {
+fn tags_list_maps_to_tag_read_list() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "tags",
@@ -1150,8 +1162,9 @@ fn tags_list_maps_to_list_tags() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "list_tags",
+            "tag_read",
             serde_json::json!({
+                "method": "list",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "page": 2,
@@ -1162,7 +1175,7 @@ fn tags_list_maps_to_list_tags() {
 }
 
 #[test]
-fn commits_list_maps_to_list_commits() {
+fn commits_list_maps_to_commit_read_list() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "commits",
@@ -1187,8 +1200,9 @@ fn commits_list_maps_to_list_commits() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "list_commits",
+            "commit_read",
             serde_json::json!({
+                "method": "list",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "sha": "main",
@@ -1201,7 +1215,7 @@ fn commits_list_maps_to_list_commits() {
 }
 
 #[test]
-fn commits_get_maps_to_get_commit() {
+fn commits_get_maps_to_commit_read_get() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "commits",
@@ -1220,8 +1234,9 @@ fn commits_get_maps_to_get_commit() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "get_commit",
+            "commit_read",
             serde_json::json!({
+                "method": "get",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "sha": "abcdef123456"
@@ -2372,7 +2387,7 @@ fn issues_comment_add_maps_to_issue_write_add_comment() {
 }
 
 #[test]
-fn issues_comment_edit_maps_to_issue_write_edit_comment() {
+fn issues_comment_edit_maps_to_issue_write_update_comment() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "issues",
@@ -2397,7 +2412,7 @@ fn issues_comment_edit_maps_to_issue_write_edit_comment() {
         PlannedCommand::tool_call(
             "issue_write",
             serde_json::json!({
-                "method": "edit_comment",
+                "method": "update_comment",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "issue_number": 524,
@@ -3020,7 +3035,7 @@ fn labels_repo_create_maps_to_label_write_create_repo_label() {
 }
 
 #[test]
-fn labels_repo_edit_maps_to_label_write_edit_repo_label() {
+fn labels_repo_edit_maps_to_label_write_update_repo_label() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "labels",
@@ -3049,7 +3064,7 @@ fn labels_repo_edit_maps_to_label_write_edit_repo_label() {
         PlannedCommand::tool_call(
             "label_write",
             serde_json::json!({
-                "method": "edit_repo_label",
+                "method": "update_repo_label",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "id": 9,
@@ -3182,7 +3197,7 @@ fn labels_org_create_maps_to_label_write_create_org_label() {
 }
 
 #[test]
-fn labels_org_edit_maps_to_label_write_edit_org_label() {
+fn labels_org_edit_maps_to_label_write_update_org_label() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "labels",
@@ -3209,7 +3224,7 @@ fn labels_org_edit_maps_to_label_write_edit_org_label() {
         PlannedCommand::tool_call(
             "label_write",
             serde_json::json!({
-                "method": "edit_org_label",
+                "method": "update_org_label",
                 "org": "XINTUKJ",
                 "id": 12,
                 "name": "ready",
@@ -3377,7 +3392,7 @@ fn milestones_create_maps_to_milestone_write_create() {
 }
 
 #[test]
-fn milestones_edit_maps_to_milestone_write_edit() {
+fn milestones_edit_maps_to_milestone_write_update() {
     let cli = Cli::try_parse_from([
         "gitea-cli",
         "milestones",
@@ -3406,7 +3421,7 @@ fn milestones_edit_maps_to_milestone_write_edit() {
         PlannedCommand::tool_call(
             "milestone_write",
             serde_json::json!({
-                "method": "edit",
+                "method": "update",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "id": 6,
@@ -3522,9 +3537,21 @@ fn repos_help_includes_branch_write_subcommand_descriptions() {
     let mut root = Cli::command();
     let repos_help = render_help(find_subcommand(&mut root, "repos").clone());
 
-    assert!(repos_help.contains("branch-create  创建仓库分支"));
-    assert!(repos_help.contains("branch-rename  重命名仓库分支"));
-    assert!(repos_help.contains("branch-delete  删除仓库分支"));
+    assert!(help_has_command_description(
+        &repos_help,
+        "branch-create",
+        "创建仓库分支"
+    ));
+    assert!(help_has_command_description(
+        &repos_help,
+        "branch-rename",
+        "重命名仓库分支"
+    ));
+    assert!(help_has_command_description(
+        &repos_help,
+        "branch-delete",
+        "删除仓库分支"
+    ));
     assert!(help_has_command_description(
         &repos_help,
         "dir",
@@ -3533,7 +3560,7 @@ fn repos_help_includes_branch_write_subcommand_descriptions() {
     assert!(help_has_command_description(
         &repos_help,
         "file",
-        "读取指定文件内容"
+        "读取文件内容或列出目录"
     ));
     assert!(help_has_command_description(
         &repos_help,
@@ -3626,9 +3653,9 @@ fn issue_attachments_list_maps_issue_scope() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "attachment_read",
+            "issue_read",
             serde_json::json!({
-                "method": "list",
+                "method": "get_attachments",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "issue_number": 524
@@ -3660,9 +3687,9 @@ fn issue_attachments_get_maps_comment_scope() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "attachment_read",
+            "issue_read",
             serde_json::json!({
-                "method": "get",
+                "method": "get_attachment",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "comment_id": 88,
@@ -3695,9 +3722,9 @@ fn issue_attachments_download_maps_uuid_and_output_path() {
     assert_eq!(
         planned,
         PlannedCommand::tool_call(
-            "attachment_read",
+            "issue_read",
             serde_json::json!({
-                "method": "download",
+                "method": "download_attachment",
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "attachment_uuid": "attachment-uuid",

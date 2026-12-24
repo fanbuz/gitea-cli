@@ -1,0 +1,152 @@
+me
+orgs list --page 1 --page-size 1
+orgs create --username 1 --full-name 1 --description 1 --website 1 --visibility public
+repos get --owner o --repo r
+repos update --owner o --repo r --options {"private":true} --topic 1
+repos branch-get --owner o --repo r --branch 1
+repos branch-protections --owner o --repo r
+repos branch-protection-get --owner o --repo r --rule-name 1
+repos branch-protection-create --owner o --repo r --rule-name 1 --options {"enable_push":true}
+repos branch-protection-update --owner o --repo r --rule-name 1 --options {"enable_push":true}
+repos branch-protection-delete --owner o --repo r --rule-name 1 --yes
+repos list --owner o --page 1 --page-size 1
+repos branches --owner o --repo r --page 1 --page-size 1
+repos branch-create --owner o --repo r --branch 1 --from 1
+repos branch-rename --owner o --repo r --branch 1 --new-name 1
+repos branch-delete --owner o --repo r --branch 1 --yes
+repos tree --owner o --repo r --ref 1 --recursive --page 1 --page-size 1
+repos dir --owner o --repo r --ref 1 --path 1
+repos file --owner o --repo r --ref 1 --sha 1 --path 1 --with-lines --start-line 1 --end-line 1
+repos file-create --owner o --repo r --path 1 --branch 1 --message 1 --new-branch 1 --content 1
+repos file-update --owner o --repo r --path 1 --branch 1 --message 1 --new-branch 1 --content 1 --sha 1
+repos files-write --owner o --repo r --branch 1 --message 1 --new-branch 1 --files [{"path":"f","content":"v"}] --yes
+repos file-delete --owner o --repo r --path 1 --branch 1 --sha 1 --message 1 --yes
+projects list --owner o --repo r --state open --page 1 --page-size 1
+projects get --owner o --repo r --project-id 1
+projects columns --owner o --repo r --project-id 1
+projects column-issues --owner o --repo r --project-id 1 --column-id 1 --page 1 --page-size 1
+projects create --owner o --repo r --title 1 --description 1 --template-type none
+projects update --owner o --repo r --project-id 1 --title 1 --description 1 --state open
+projects delete --owner o --repo r --project-id 1 --yes
+projects column-create --owner o --repo r --project-id 1 --title 1 --color #aabbcc
+projects column-update --owner o --repo r --project-id 1 --column-id 1 --title 1 --color #aabbcc --sorting 1
+projects column-delete --owner o --repo r --project-id 1 --column-id 1 --yes
+projects columns-move --owner o --repo r --project-id 1 --column-id 1
+projects column-set-default --owner o --repo r --project-id 1 --column-id 1
+projects issue-add --owner o --repo r --project-id 1 --issue-id 1 --column-id 1
+projects issue-move --owner o --repo r --project-id 1 --column-id 1 --issue-id 1 --sorting 1
+projects issue-remove --owner o --repo r --project-id 1 --issue-id 1 --yes
+releases get-by-tag --owner o --repo r --tag 1
+releases update --owner o --repo r --id 1 --tag 1 --title 1 --target 1 --body 1 --draft true --pre-release true
+releases assets list --owner o --repo r --id 1 --page 1 --page-size 1
+releases assets get --owner o --repo r --id 1 --attachment-id 1
+releases assets download --owner o --repo r --id 1 --attachment-id 1 --output-path 1
+releases assets upload --owner o --repo r --id 1 --file Cargo.toml --name 1
+releases assets delete --owner o --repo r --id 1 --attachment-id 1 --yes
+releases list --owner o --repo r --page 1 --page-size 1
+releases latest --owner o --repo r
+releases get --owner o --repo r --id 1
+releases create --owner o --repo r --tag 1 --title 1 --target 1 --body 1 --draft --pre-release
+releases delete --owner o --repo r --id 1 --yes
+tags list --owner o --repo r --page 1 --page-size 1
+tags get --owner o --repo r --tag 1
+tags create --owner o --repo r --tag 1 --target 1 --message 1
+tags delete --owner o --repo r --tag 1 --yes
+commits list --owner o --repo r --sha 1 --path 1 --page 1 --page-size 1
+commits get --owner o --repo r --sha 1 --include-diff
+commits compare --owner o --repo r --base 1 --head 1
+commits status --wait-seconds 1 --owner o --repo r --ref 1
+commits status-create --owner o --repo r --sha 1 --state pending --context 1 --description 1 --target-url 1
+issues list --owner o --repo r --state open --labels 1 --since 1 --before 1 --page 1 --page-size 1
+issues get --owner o --repo r --index 1
+issues assignee-candidates --owner o --repo r
+issues comments --owner o --repo r --index 1 --comment-id 1
+issues comment-get --owner o --repo r --comment-id 1
+issues blocked-by --owner o --repo r --index 1 --page 1 --page-size 1
+issues blocking --owner o --repo r --index 1 --page 1 --page-size 1
+issues dependency-add --owner o --repo r --index 1 --dependency-type blocked_by --related-issue-number 1 --related-owner 1 --related-repo 1 --yes
+issues dependency-remove --owner o --repo r --index 1 --dependency-type blocked_by --related-issue-number 1 --related-owner 1 --related-repo 1 --yes
+issues search --query 1 --owner o --state open --labels 1 --page 1 --page-size 1
+issues create --owner o --repo r --title 1 --body 1 --assignee 1 --label-id 1 --label bug --milestone 1 --ref 1 --deadline 1
+issues update --owner o --repo r --index 1 --title 1 --body 1 --state open --assignee 1 --label-id 1 --label bug --milestone 1 --ref 1 --deadline 1
+issues comment-add --owner o --repo r --index 1 --body 1
+issues comment-edit --owner o --repo r --index 1 --comment-id 1 --body 1
+issues comment-delete --owner o --repo r --comment-id 1 --yes
+issues labels --owner o --repo r --index 1
+issues labels-add --owner o --repo r --index 1 --label-id 1 --label bug
+issues label-remove --owner o --repo r --index 1 --label-id 1 --yes
+issues labels-replace --owner o --repo r --index 1 --label-id 1 --label bug
+issues labels-clear --owner o --repo r --index 1 --yes
+issues attachments upload --owner o --repo r --index 1 --file Cargo.toml --name 1
+issues attachments delete --owner o --repo r --index 1 --attachment-id 1 --yes
+issues attachments list --owner o --repo r --index 1
+issues attachments get --owner o --repo r --index 1 --attachment-id 1
+issues attachments download --owner o --repo r --index 1 --attachment-id 1 --output-path 1
+issues time list --owner o --repo r --index 1 --page 1 --page-size 1
+issues time start --owner o --repo r --index 1
+issues time stop --owner o --repo r --index 1
+issues time reset-stopwatch --owner o --repo r --index 1 --yes
+issues time add --owner o --repo r --index 1 --seconds 1
+issues time delete --owner o --repo r --index 1 --id 1 --yes
+labels repo-list --owner o --repo r --page 1 --page-size 1
+labels repo-get --owner o --repo r --id 1
+labels repo-create --owner o --repo r --name 1 --color #aabbcc --description 1 --archived --exclusive
+labels repo-edit --owner o --repo r --id 1 --name 1 --color #aabbcc --description 1 --archived true --exclusive true
+labels repo-delete --owner o --repo r --id 1 --yes
+labels org-list --org 1 --page 1 --page-size 1
+labels org-create --org 1 --name 1 --color #aabbcc --description 1 --exclusive
+labels org-edit --org 1 --id 1 --name 1 --color #aabbcc --description 1 --exclusive true
+labels org-delete --org 1 --id 1 --yes
+milestones list --owner o --repo r --state open --name 1 --page 1 --page-size 1
+milestones get --owner o --repo r --id 1
+milestones create --owner o --repo r --title 1 --description 1 --due-on 1
+milestones edit --owner o --repo r --id 1 --title 1 --description 1 --due-on 1 --state open
+milestones delete --owner o --repo r --id 1 --yes
+pulls list --owner o --repo r --state open --sort recentupdate --milestone 1 --page 1 --page-size 1
+pulls create --owner o --repo r --head 1 --base 1 --title 1 --body 1 --label-id 1 --label bug --assignee 1 --milestone 1 --reviewer 1 --team-reviewer 1 --draft --deadline 1
+pulls update --owner o --repo r --index 1 --title 1 --body 1 --state open --base 1 --assignee 1 --label-id 1 --label bug --milestone 1 --deadline 1 --allow-maintainer-edit true --draft true
+pulls merge --owner o --repo r --index 1 --merge-style merge --title 1 --message 1 --delete-branch --force-merge --merge-when-checks-succeed --head-commit-id 1
+pulls get --owner o --repo r --index 1
+pulls commits --owner o --repo r --index 1 --page 1 --page-size 1
+pulls by-branches --owner o --repo r --base 1 --head 1
+pulls by-commit --owner o --repo r --sha 1
+pulls reviewer-candidates --owner o --repo r
+pulls comments --owner o --repo r --index 1 --page 1 --page-size 1
+pulls status --owner o --repo r --index 1 --wait-seconds 1
+pulls reviews --owner o --repo r --index 1
+pulls review-get --owner o --repo r --index 1 --review-id 1
+pulls reviewers-add --owner o --repo r --index 1 --reviewer 1
+pulls reviewers-remove --owner o --repo r --index 1 --reviewer 1
+pulls review-create --owner o --repo r --index 1 --commit-id 1 --body 1
+pulls review-submit --owner o --repo r --index 1 --review-id 1 --state approved --body 1
+pulls review-delete --owner o --repo r --index 1 --review-id 1 --yes
+pulls review-dismiss --owner o --repo r --index 1 --review-id 1 --message 1
+pulls review-comment-reply --owner o --repo r --index 1 --comment-id 1 --body 1
+pulls review-thread-resolve --owner o --repo r --comment-id 1
+pulls review-thread-unresolve --owner o --repo r --comment-id 1
+pulls diff --path 1 --owner o --repo r --index 1 --binary
+pulls review-comments --owner o --repo r --index 1 --review-id 1 --comment-id 1
+actions run-delete --owner o --repo r --run-id 1 --yes
+actions workflows --owner o --repo r
+actions runs --branch 1 --head-sha 1 --owner o --repo r --status success --page 1 --page-size 1
+actions jobs --owner o --repo r --run-id 1 --status success --page 1 --page-size 1
+actions job --owner o --repo r --job-id 1
+actions log-preview --pattern 1 --context-lines 1 --offset 1 --owner o --repo r --job-id 1 --tail-lines 1 --max-bytes 1024
+actions dispatch --owner o --repo r --workflow-id 1 --ref 1 --inputs {}
+actions cancel --owner o --repo r --run-id 1
+actions rerun --owner o --repo r --run-id 1
+actions rerun-job --owner o --repo r --run-id 1 --job-id 1
+actions rerun-failed-jobs --owner o --repo r --run-id 1
+actions approve --owner o --repo r --run-id 1
+actions workflow-enable --owner o --repo r --workflow-id 1
+actions workflow-disable --owner o --repo r --workflow-id 1
+repos list
+repos file-update --owner o --repo r --branch b --message m --path f --sha abc --edits [{"old_string":"x","new_string":"y","replace_all":true}]
+issues attachments download --owner o --repo r --attachment-uuid u
+issues label-remove --owner o --repo r --index 1 --label bug --yes
+projects list --org org
+actions jobs --owner o --repo r
+issues update --owner o --repo r --index 1 --remove-deadline --assignee a --assignee b
+pulls update --owner o --repo r --index 1 --remove-deadline --assignee a --assignee b
+issues attachments get --owner o --repo r --comment-id 2 --attachment-id 3
+projects list

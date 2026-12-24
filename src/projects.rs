@@ -32,8 +32,14 @@ pub enum ProjectCommand {
     ColumnUpdate(ColumnUpdateArgs),
     /// 删除列
     ColumnDelete(ColumnDeleteArgs),
+    /// 按指定的完整列 ID 顺序重排列
+    ColumnsMove(ColumnsMoveArgs),
+    /// 设置项目默认列
+    ColumnSetDefault(ColumnTarget),
     /// 加入 issue，或将已有 issue 移动到指定列
     IssueAdd(ProjectIssueArgs),
+    /// 移动 issue 到目标列；可指定列内位置，不传位置时追加
+    IssueMove(ProjectIssueMoveArgs),
     /// 从项目移除 issue
     IssueRemove(ProjectIssueRemoveArgs),
 }
@@ -126,6 +132,9 @@ pub struct ColumnCreateArgs {
     pub target: ProjectTarget,
     #[arg(long)]
     pub title: String,
+    /// 列颜色，例如 #FF0000
+    #[arg(long, value_parser = parse_column_color)]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -133,7 +142,43 @@ pub struct ColumnUpdateArgs {
     #[command(flatten)]
     pub target: ColumnTarget,
     #[arg(long)]
-    pub title: String,
+    pub title: Option<String>,
+    /// 列颜色，例如 #FF0000；空字符串清除颜色
+    #[arg(long, value_parser = parse_column_color)]
+    pub color: Option<String>,
+    /// 列排序位置，范围 -128 到 127
+    #[arg(long, allow_negative_numbers = true)]
+    pub sorting: Option<i8>,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ColumnsMoveArgs {
+    #[command(flatten)]
+    pub target: ProjectTarget,
+    /// 项目全部列 ID，按目标顺序重复传入或以逗号分隔
+    #[arg(long = "column-id", required = true, value_delimiter = ',')]
+    pub column_ids: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ProjectIssueMoveArgs {
+    #[command(flatten)]
+    pub target: ColumnTarget,
+    /// issue 全局 ID，不是仓库内编号
+    #[arg(long)]
+    pub issue_id: u64,
+    /// 列内位置；不传时追加到列末尾
+    #[arg(long, allow_negative_numbers = true)]
+    pub sorting: Option<i64>,
+}
+
+fn parse_column_color(value: &str) -> Result<String, String> {
+    let hex = value.strip_prefix('#').unwrap_or(value);
+    if value.is_empty() || (hex.len() == 6 && hex.bytes().all(|c| c.is_ascii_hexdigit())) {
+        Ok(value.to_string())
+    } else {
+        Err("颜色必须为六位十六进制（可带 # 前缀），或空字符串以清除颜色".to_string())
+    }
 }
 
 #[derive(Debug, Clone, Args)]
@@ -251,13 +296,40 @@ pub fn plan(command: &ProjectsCommand) -> Result<PlannedCommand> {
         ColumnCreate(a) => {
             let mut p = target_params(&a.target, "create_column");
             p["title"] = json!(a.title);
+            if let Some(v) = &a.color {
+                p["color"] = json!(v);
+            }
             ("project_write", p)
         }
         ColumnUpdate(a) => {
+            if a.title.is_none() && a.color.is_none() && a.sorting.is_none() {
+                bail!("需要指定 --title、--color 或 --sorting");
+            }
             let mut p = column_params(&a.target, "update_column");
-            p["title"] = json!(a.title);
+            if let Some(v) = &a.title {
+                p["title"] = json!(v);
+            }
+            if let Some(v) = &a.color {
+                p["color"] = json!(v);
+            }
+            if let Some(v) = a.sorting {
+                p["sorting"] = json!(v);
+            }
             ("project_write", p)
         }
+        ColumnsMove(a) => {
+            let unique = a
+                .column_ids
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>();
+            if unique.len() != a.column_ids.len() {
+                bail!("--column-id 不能重复；请按目标顺序提供项目的全部列 ID");
+            }
+            let mut p = target_params(&a.target, "move_columns");
+            p["column_ids"] = json!(a.column_ids);
+            ("project_write", p)
+        }
+        ColumnSetDefault(a) => ("project_write", column_params(a, "set_default_column")),
         ColumnDelete(a) => {
             confirm(a.yes)?;
             ("project_write", column_params(&a.target, "delete_column"))
@@ -274,6 +346,14 @@ pub fn plan(command: &ProjectsCommand) -> Result<PlannedCommand> {
             confirm(a.yes)?;
             let mut p = target_params(&a.target, "remove_issue");
             p["issue_id"] = json!(a.issue_id);
+            ("project_write", p)
+        }
+        IssueMove(a) => {
+            let mut p = column_params(&a.target, "move_issue");
+            p["issue_id"] = json!(a.issue_id);
+            if let Some(v) = a.sorting {
+                p["sorting"] = json!(v);
+            }
             ("project_write", p)
         }
     };
