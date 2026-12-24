@@ -428,7 +428,7 @@ fn project_scopes_and_all_methods_map_correctly() {
         (
             "issue-remove",
             "remove_issue",
-            vec!["--issue-id", "99", "--yes"],
+            vec!["--column-id", "8", "--issue-id", "99", "--yes"],
             "project_write",
         ),
     ] {
@@ -470,11 +470,19 @@ fn project_scopes_and_all_methods_map_correctly() {
     for (command, extra) in [
         ("delete", vec![]),
         ("column-delete", vec!["--column-id", "8"]),
-        ("issue-remove", vec!["--issue-id", "99"]),
+        ("issue-remove", vec!["--column-id", "8", "--issue-id", "99"]),
     ] {
         let error =
             plan(&[&["projects", command, "--project-id", "7"][..], &extra].concat()).unwrap_err();
         assert!(error.to_string().contains("--yes"));
     }
     assert!(plan(&["projects", "update", "--project-id", "7"]).is_err());
+    // 服务端按列定位项目 issue，缺少列 ID 时必然失败，应在本地拦截。
+    for command in ["issue-add", "issue-remove"] {
+        let mut args = vec!["projects", command, "--project-id", "7", "--issue-id", "99"];
+        if command == "issue-remove" {
+            args.push("--yes");
+        }
+        assert!(plan(&args).unwrap_err().to_string().contains("--column-id"));
+    }
 }

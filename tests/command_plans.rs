@@ -471,7 +471,7 @@ fn repos_dir_defaults_to_repo_root() {
                 "owner": "XINTUKJ",
                 "repo": "simba-ehr-frontend",
                 "ref": "main",
-                "path": ""
+                "path": "/"
             })
         )
     );
